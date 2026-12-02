@@ -2,6 +2,7 @@ import asyncio
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException
+from helpers import utils
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
@@ -55,31 +56,12 @@ def create_starlette_app() -> Starlette:
     return Starlette(routes=[Route("/", endpoint=homepage)])
 
 
-def reset_prometheus() -> None:
-    from prometheus_client import REGISTRY
-
-    # Unregister all collectors.
-    collectors = list(REGISTRY._collector_to_names.keys())
-    print(f"before unregister collectors={collectors}")
-    for collector in collectors:
-        REGISTRY.unregister(collector)
-    print(f"after unregister collectors={list(REGISTRY._collector_to_names.keys())}")
-
-    # Import default collectors.
-    from prometheus_client import gc_collector, platform_collector, process_collector
-
-    # Re-register default collectors.
-    process_collector.ProcessCollector()
-    platform_collector.PlatformCollector()
-    gc_collector.GCCollector()
-
-
 # ------------------------------------------------------------------------------
 # Tests
 
 
 def test_expose_default_content_type():
-    reset_prometheus()
+    utils.reset_collectors()
     app = create_fastapi_app()
     Instrumentator().instrument(app).expose(app)
     client = TestClient(app)
@@ -93,7 +75,7 @@ def test_expose_default_content_type():
 
 
 def test_fastapi_app_expose():
-    reset_prometheus()
+    utils.reset_collectors()
     app = create_fastapi_app()
     Instrumentator().instrument(app).expose(app)
     client = TestClient(app)
@@ -104,7 +86,7 @@ def test_fastapi_app_expose():
 
 
 def test_starlette_app_expose():
-    reset_prometheus()
+    utils.reset_collectors()
     app = create_starlette_app()
     Instrumentator().instrument(app).expose(app)
     client = TestClient(app)
