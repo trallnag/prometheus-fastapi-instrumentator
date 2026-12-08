@@ -117,7 +117,7 @@ def get_route_name(
         router = getattr(app, "router", None)
         if router is not None and getattr(router, "redirect_slashes", False):
             path = scope.get("path", "")
-            toggled = path[:-1] if path.endswith("/") else path + "/"
+            toggled = path.rstrip("/") if path.endswith("/") else path + "/"
             if toggled and toggled != path:
                 name = _get_route_name({**scope, "path": toggled}, routes)
                 if name is not None:
@@ -127,7 +127,7 @@ def get_route_name(
         return None
 
     if not should_include_root_path:
-        return name
+        return name or "/"
 
     # Only the application's own `root_path` is prepended. A `root_path`
     # injected into the scope by a parent mount (i.e. when a mounted
@@ -136,4 +136,4 @@ def get_route_name(
     root_path = getattr(app, "root_path", "") or ""
     if root_path:
         return root_path.rstrip("/") + name
-    return name
+    return name or "/"

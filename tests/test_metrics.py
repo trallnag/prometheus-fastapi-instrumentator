@@ -765,11 +765,11 @@ def test_trailing_slash_redirect_preserves_template_with_path_params():
     client = TestClient(app)
 
     # Trailing slash on non-slash route: triggers 307 redirect
-    client.get("/items/1/", follow_redirects=False)
-    client.get("/items/2/", follow_redirects=False)
+    assert client.get("/items/1/", follow_redirects=False).status_code == 307
+    assert client.get("/items/2/", follow_redirects=False).status_code == 307
 
     # Missing slash on slash-ending route: triggers 307 redirect
-    client.get("/slash_ending_endpoint", follow_redirects=False)
+    assert client.get("/slash_ending_endpoint", follow_redirects=False).status_code == 307
 
     _ = get_response(client, "/metrics")
 
@@ -802,5 +802,3 @@ def test_trailing_slash_redirect_preserves_template_with_path_params():
         )
         == 1
     )
-
-
