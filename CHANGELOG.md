@@ -16,6 +16,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
   [#401](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/401)
   and [@DYNOSuprovo](https://github.com/DYNOSuprovo) for implementing the fix in
   [#402](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/402).
+- Updated README to use a FastAPI `lifespan` handler instead of the deprecated
+  `@app.on_event("startup")` decorator and fixed a minor typo. Thanks to
+  [@fjvbn2003](https://github.com/fjvbn2003) in
+  [#403](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/403)
+  for implementing it.
 
 ## [8.1.0](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.0.2...v8.1.0) / 2026-07-26
 
