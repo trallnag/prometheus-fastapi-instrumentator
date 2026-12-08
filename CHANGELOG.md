@@ -27,6 +27,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
   [#404](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/404)
   and implemented by [@Sam-Razavi](https://github.com/Sam-Razavi) in
   [#405](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/405).
+- Fixed `inprogress` gauge ignoring `metric_namespace` and `metric_subsystem`
+  passed to `instrument()`. Raised in
+  [#285](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/285)
+  and implemented by [@M-Colley](https://github.com/M-Colley) in
+  [#406](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/406).
 
 ## [8.1.0](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.0.2...v8.1.0) / 2026-07-26
 

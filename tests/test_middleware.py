@@ -254,14 +254,16 @@ def test_inprogress_respects_namespace_and_subsystem():
         return "ok"
 
     try:
-        Instrumentator(
+        instrumentator = Instrumentator(
             should_instrument_requests_inprogress=True,
             inprogress_labels=True,
-        ).instrument(
+        )
+        instrumentator.instrument(
             app,
             metric_namespace="myapp",
             metric_subsystem="webapi",
-        ).expose(app)
+        )
+        instrumentator.expose(app)
 
         client = TestClient(app)
         response = client.get("/metrics")
