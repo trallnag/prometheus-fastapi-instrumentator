@@ -57,21 +57,21 @@ class Info:
 
 
 def _parse_content_length(value: Union[str, int]) -> int:
-    """Converts a `Content-Length` header value to an integer.
+    """Converts a `Content-Length` header value to a non-negative integer.
 
     The value comes from the client or the application, so it is not guaranteed
-    to be a valid integer.
+    to be a valid non-negative integer.
 
     Args:
         value (str or int): Value of the header, or the default if it is absent.
 
     Returns:
-        int: Parsed value, or `0` if the value is not a valid integer.
+        int: Parsed non-negative value, or `0` if the value is invalid or negative.
     """
 
     try:
-        return int(value)
-    except ValueError:
+        return max(0, int(value))
+    except (ValueError, TypeError):
         return 0
 
 

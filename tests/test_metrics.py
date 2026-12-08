@@ -239,6 +239,8 @@ SIZE_INSTRUMENTATIONS = [
 def test_parse_content_length():
     assert metrics._parse_content_length("123") == 123
     assert metrics._parse_content_length(0) == 0
+    assert metrics._parse_content_length("-5") == 0
+    assert metrics._parse_content_length(-5) == 0
     assert metrics._parse_content_length("abc") == 0
     assert metrics._parse_content_length("") == 0
 

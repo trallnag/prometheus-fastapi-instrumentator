@@ -22,9 +22,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
   [#403](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/403)
   for implementing it.
 - Fixed uncaught `ValueError` in the size metrics when a request or response has
-  a `Content-Length` header that is not a valid integer. The size is now
-  observed as `0`. Raised in
-  [#404](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/404).
+  a `Content-Length` header that is not a valid non-negative integer. Invalid or
+  negative values are now observed as `0`. Raised in
+  [#404](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/404)
+  and implemented by [@Sam-Razavi](https://github.com/Sam-Razavi) in
+  [#405](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/405).
 
 ## [8.1.0](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.0.2...v8.1.0) / 2026-07-26
 
