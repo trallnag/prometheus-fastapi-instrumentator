@@ -151,6 +151,7 @@ class PrometheusInstrumentatorMiddleware:
         )
 
         async def send_wrapper(message: Message) -> None:
+            is_final_body_chunk = False
             if message["type"] == "http.response.start":
                 nonlocal status_code, headers, response_start_time
                 headers = message["headers"]
@@ -162,11 +163,13 @@ class PrometheusInstrumentatorMiddleware:
                     nonlocal body
                     body += message["body"]
 
-                if not message.get("more_body", False):
-                    nonlocal response_end_time
-                    response_end_time = default_timer()
+                is_final_body_chunk = not message.get("more_body", False)
 
             await send(message)
+
+            if is_final_body_chunk:
+                nonlocal response_end_time
+                response_end_time = default_timer()
 
         try:
             await self.app(scope, receive, send_wrapper)
@@ -193,7 +196,7 @@ class PrometheusInstrumentatorMiddleware:
         )
         return handler, is_excluded
 
-    def _get_inprogress(self, request: Request, handler: str) -> Gauge | None:
+    def _get_inprogress(self, request: Request, handler: str) -> Optional[Gauge]:
         if self.inprogress is None:
             return None
         if self.inprogress_labels:

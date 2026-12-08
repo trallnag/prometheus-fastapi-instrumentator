@@ -40,6 +40,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
   [#285](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/285)
   and implemented by [@M-Colley](https://github.com/M-Colley) in
   [#406](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/406).
+- Fixed request duration metrics including time spent in FastAPI/Starlette
+  background tasks. Raised in
+  [#275](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/275)
+  and implemented by [@yourboirusty](https://github.com/yourboirusty) in
+  [#353](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/353).
 
 ## [8.1.0](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.0.2...v8.1.0) / 2026-07-26
 
@@ -112,9 +117,6 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
   [@rickie95](https://github.com/rickie95) in
   [#342](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/342)
   for implementing it.
-
-- Time spent in background tasks is no longer included in reported request
-  duration
 
 ## [7.1.0](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v7.0.2...v7.1.0) / 2025-03-19
 

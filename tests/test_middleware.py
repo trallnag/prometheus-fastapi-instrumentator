@@ -1,3 +1,4 @@
+import asyncio
 import time
 
 import pytest
@@ -286,21 +287,38 @@ def test_inprogress_respects_namespace_and_subsystem():
     "response_factory",
     [
         lambda: responses.Response(status_code=status.HTTP_200_OK),
+        lambda: responses.Response(status_code=status.HTTP_204_NO_CONTENT),
         lambda: responses.Response(content=b"ok", media_type="text/plain"),
         lambda: responses.StreamingResponse(("x" * 1000 for _ in range(5))),
     ],
-    ids=["empty_body", "full_body", "streaming_body"],
+    ids=["empty_body", "no_content", "full_body", "streaming_body"],
 )
-def test_info_body_durations_exclude_background_tasks(response_factory):
+@pytest.mark.parametrize(
+    "is_async_bg",
+    [False, True],
+    ids=["sync_background_task", "async_background_task"],
+)
+def test_info_body_durations_exclude_background_tasks(response_factory, is_async_bg):
     app = FastAPI()
     client = TestClient(app)
 
-    def background_task():
-        time.sleep(0.1)
+    background_task_executed = False
+
+    def sync_background_task():
+        nonlocal background_task_executed
+        time.sleep(0.15)
+        background_task_executed = True
+
+    async def async_background_task():
+        nonlocal background_task_executed
+        await asyncio.sleep(0.15)
+        background_task_executed = True
 
     @app.get("/with-background")
     def with_background(background_tasks: BackgroundTasks):
-        background_tasks.add_task(background_task)
+        background_tasks.add_task(
+            async_background_task if is_async_bg else sync_background_task
+        )
         return response_factory()
 
     @app.get("/without-background")
@@ -330,6 +348,7 @@ def test_info_body_durations_exclude_background_tasks(response_factory):
     client.get("/with-background")
     client.get("/without-background")
 
+    assert background_task_executed
     assert instrumentation_execute_count == 2
 
     assert duration_bg is not None
@@ -345,5 +364,5 @@ def test_info_body_durations_exclude_background_tasks(response_factory):
         duration_without_streaming_bg - duration_without_streaming_no_bg
     )
 
-    assert duration_diff < 0.05
-    assert duration_without_streaming_diff < 0.05
+    assert duration_diff < 0.08
+    assert duration_without_streaming_diff < 0.08
