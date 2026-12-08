@@ -6,7 +6,7 @@ even though it does not fully reset everything.
 """
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 from fastapi import FastAPI
@@ -164,16 +164,16 @@ async def test_multiproc_inprogress_metric():
         tasks = []
         for i in range(3):
             tasks.append(asyncio.create_task(ac.get("/sleep?seconds=1")))
-        print("1:", datetime.utcnow())
+        print("1:", datetime.now(timezone.utc))
         await asyncio.sleep(0.5)
-        print("2:", datetime.utcnow())
+        print("2:", datetime.now(timezone.utc))
         metrics_response = await ac.get("/metrics")
         await asyncio.gather(*tasks)
 
     assert metrics_response.status_code == 200
 
     metrics_content = metrics_response.content.decode()
-    print("3:", datetime.utcnow())
+    print("3:", datetime.now(timezone.utc))
     print("GET /metrics\n" + metrics_content)
     assert (
         'http_requests_inprogress{handler="/sleep",method="GET"} 3.0' in metrics_content

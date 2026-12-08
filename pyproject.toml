@@ -57,3 +57,4 @@ show_error_codes = true
 norecursedirs = "tests/helpers"
 markers = ["slow: mark test as slow."]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
