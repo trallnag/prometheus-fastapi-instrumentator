@@ -40,8 +40,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
   [#285](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/285)
   and implemented by [@M-Colley](https://github.com/M-Colley) in
   [#406](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/406).
-- Fixed request duration metrics including time spent in FastAPI/Starlette
-  background tasks. Raised in
+- Fixed request duration metrics and the `inprogress` gauge including time spent
+  in FastAPI/Starlette background tasks. Raised in
   [#275](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/275)
   and implemented by [@yourboirusty](https://github.com/yourboirusty) in
   [#353](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/353).

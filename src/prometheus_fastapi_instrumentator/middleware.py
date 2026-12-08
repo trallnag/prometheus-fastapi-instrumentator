@@ -136,8 +136,10 @@ class PrometheusInstrumentatorMiddleware:
 
         handler, is_excluded = self._process_handler(request)
 
+        inprogress_active = False
         if not is_excluded:
             self._inprogress_inc(request, handler)
+            inprogress_active = True
 
         status_code = 500
         headers = []
@@ -168,8 +170,11 @@ class PrometheusInstrumentatorMiddleware:
             await send(message)
 
             if is_final_body_chunk:
-                nonlocal response_end_time
+                nonlocal response_end_time, inprogress_active
                 response_end_time = default_timer()
+                if inprogress_active:
+                    self._inprogress_dec(request, handler)
+                    inprogress_active = False
 
         try:
             await self.app(scope, receive, send_wrapper)
@@ -186,6 +191,7 @@ class PrometheusInstrumentatorMiddleware:
                     response_start_time,
                     response_end_time,
                     start_time,
+                    should_dec_inprogress=inprogress_active,
                 )
 
     def _process_handler(self, request: Request) -> Tuple[str, bool]:
@@ -250,8 +256,11 @@ class PrometheusInstrumentatorMiddleware:
         response_start_time: Optional[float],
         response_end_time: Optional[float],
         start_time: float,
+        *,
+        should_dec_inprogress: bool = True,
     ) -> None:
-        self._inprogress_dec(request, handler)
+        if should_dec_inprogress:
+            self._inprogress_dec(request, handler)
 
         status = (
             str(status_code.value)

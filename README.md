@@ -83,6 +83,7 @@ things:
   - [Specify static custom labels](#specify-static-custom-labels)
   - [Exposing endpoint](#exposing-endpoint)
   - [Multiprocess mode](#multiprocess-mode)
+  - [Background tasks](#background-tasks)
 - [Contributing](#contributing)
 - [Licensing](#licensing)
 
@@ -359,6 +360,18 @@ In multiprocess mode, `prometheus_client` does not expose `ProcessCollector`,
 [Prometheus Python Client multiprocess documentation](https://prometheus.github.io/client_python/multiprocess/)
 and the [`prom-multi-proc-gunicorn`](./devel/examples/prom-multi-proc-gunicorn/)
 example for further details.
+
+### Background tasks
+
+FastAPI/Starlette
+[`BackgroundTasks`](https://fastapi.tiangolo.com/tutorial/background-tasks/)
+execute after the HTTP response body has been sent to the client. Request
+duration metrics (`modified_duration` and `modified_duration_without_streaming`)
+and the optional `inprogress` gauge stop tracking once the final response body
+chunk has been sent, so time spent in background tasks is not included in
+request latency or in-progress counts. Note that other per-request metrics (such
+as request counters, histograms, and custom instrumentation callbacks) are still
+recorded once the ASGI call completes (after any background tasks finish).
 
 ## Contributing
 

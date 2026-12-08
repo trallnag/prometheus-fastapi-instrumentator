@@ -437,8 +437,8 @@ async def test_inprogress_gauge_lifecycle(inprogress_labels):
         assert expected_error_idle in after_error_metrics
 
 
-async def test_inprogress_gauge_stays_incremented_during_background_task():
-    """Tests that inprogress gauge stays incremented until background tasks finish."""
+async def test_inprogress_gauge_excludes_background_task():
+    """Tests that inprogress gauge decrements before background tasks finish."""
 
     utils.reset_collectors()
     app = FastAPI()
@@ -467,7 +467,7 @@ async def test_inprogress_gauge_stays_incremented_during_background_task():
 
         during_bg_metrics = (await client.get("/metrics")).text
         assert (
-            'http_requests_inprogress{handler="/with-background",method="GET"} 1.0'
+            'http_requests_inprogress{handler="/with-background",method="GET"} 0.0'
             in during_bg_metrics
         )
 
