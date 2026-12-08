@@ -4,6 +4,8 @@ import time
 import pytest
 from fastapi import BackgroundTasks, FastAPI, responses, status
 from fastapi.testclient import TestClient
+from helpers import utils
+from httpx2 import ASGITransport, AsyncClient
 from prometheus_client import REGISTRY
 from starlette.requests import Request
 
@@ -366,3 +368,115 @@ def test_info_body_durations_exclude_background_tasks(response_factory, is_async
 
     assert duration_diff < 0.08
     assert duration_without_streaming_diff < 0.08
+
+
+@pytest.mark.parametrize(
+    "inprogress_labels",
+    [False, True],
+    ids=["without_labels", "with_labels"],
+)
+async def test_inprogress_gauge_lifecycle(inprogress_labels):
+    """Tests that inprogress gauge increments while in flight and decrements on finish/error."""
+
+    utils.reset_collectors()
+    app = FastAPI()
+
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    @app.get("/slow")
+    async def slow():
+        entered.set()
+        await release.wait()
+        return "ok"
+
+    @app.get("/error")
+    async def error():
+        raise RuntimeError("boom")
+
+    Instrumentator(
+        should_instrument_requests_inprogress=True,
+        inprogress_labels=inprogress_labels,
+    ).instrument(app).expose(app)
+
+    expected_metric_inflight = (
+        'http_requests_inprogress{handler="/slow",method="GET"} 1.0'
+        if inprogress_labels
+        else "http_requests_inprogress 2.0"
+    )
+    expected_metric_idle = (
+        'http_requests_inprogress{handler="/slow",method="GET"} 0.0'
+        if inprogress_labels
+        else "http_requests_inprogress 1.0"
+    )
+    expected_error_idle = (
+        'http_requests_inprogress{handler="/error",method="GET"} 0.0'
+        if inprogress_labels
+        else "http_requests_inprogress 1.0"
+    )
+
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        slow_task = asyncio.create_task(client.get("/slow"))
+        await entered.wait()
+
+        inflight_metrics = (await client.get("/metrics")).text
+        assert expected_metric_inflight in inflight_metrics
+
+        release.set()
+        response = await slow_task
+        assert response.status_code == 200
+
+        after_slow_metrics = (await client.get("/metrics")).text
+        assert expected_metric_idle in after_slow_metrics
+
+        error_response = await client.get("/error")
+        assert error_response.status_code == 500
+
+        after_error_metrics = (await client.get("/metrics")).text
+        assert expected_error_idle in after_error_metrics
+
+
+async def test_inprogress_gauge_stays_incremented_during_background_task():
+    """Tests that inprogress gauge stays incremented until background tasks finish."""
+
+    utils.reset_collectors()
+    app = FastAPI()
+
+    bg_started = asyncio.Event()
+    bg_release = asyncio.Event()
+
+    async def background_task():
+        bg_started.set()
+        await bg_release.wait()
+
+    @app.get("/with-background")
+    async def with_background(background_tasks: BackgroundTasks):
+        background_tasks.add_task(background_task)
+        return "ok"
+
+    Instrumentator(
+        should_instrument_requests_inprogress=True,
+        inprogress_labels=True,
+    ).instrument(app).expose(app)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        req_task = asyncio.create_task(client.get("/with-background"))
+        await bg_started.wait()
+
+        during_bg_metrics = (await client.get("/metrics")).text
+        assert (
+            'http_requests_inprogress{handler="/with-background",method="GET"} 1.0'
+            in during_bg_metrics
+        )
+
+        bg_release.set()
+        response = await req_task
+        assert response.status_code == 200
+
+        after_bg_metrics = (await client.get("/metrics")).text
+        assert (
+            'http_requests_inprogress{handler="/with-background",method="GET"} 0.0'
+            in after_bg_metrics
+        )
