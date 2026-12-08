@@ -138,7 +138,7 @@ def test_routing_root_path_with_nested_include_router():
 
 
 def test_routing_root_path_with_redirect_slash():
-    """Tests that redirect-slash matching preserves scope path across modes."""
+    """Tests that redirect-slash matching preserves template with root_path across modes."""
 
     app = FastAPI(root_path="/proxy")
 
@@ -149,9 +149,71 @@ def test_routing_root_path_with_redirect_slash():
     _assert_route_names(
         app=app,
         called_path="/proxy/items",
-        excluded_route_name="/proxy/items",
+        excluded_route_name="/items",
         included_route_name="/proxy/items",
     )
+
+
+def test_routing_redirect_slash_with_path_param():
+    """Tests that redirect-slash routes with path parameters report the template, not raw path."""
+
+    app = FastAPI(root_path="/proxy")
+
+    @app.get("/users/{user_id}")
+    def get_user(user_id: str) -> dict:
+        return {"user_id": user_id}
+
+    _assert_route_names(
+        app=app,
+        called_path="/proxy/users/alice/",
+        excluded_route_name="/users/{user_id}/",
+        included_route_name="/proxy/users/{user_id}/",
+    )
+
+
+def test_routing_redirect_slash_with_root_route():
+    """Tests that redirect-slash matching on the root route never returns an empty string."""
+
+    app = FastAPI(root_path="/proxy")
+
+    @app.get("/")
+    def index() -> dict:
+        return {}
+
+    _assert_route_names(
+        app=app,
+        called_path="/proxy",
+        excluded_route_name="/",
+        included_route_name="/proxy",
+    )
+
+
+def test_routing_redirect_slash_with_multiple_trailing_slashes():
+    """Tests that multiple trailing slashes match Starlette's `rstrip('/')` redirect behavior."""
+
+    app = FastAPI(root_path="/proxy")
+
+    @app.get("/users/{user_id}")
+    def get_user(user_id: str) -> dict:
+        return {"user_id": user_id}
+
+    @app.get("/items/")
+    def list_items() -> list:
+        return []
+
+    # Starlette redirects `/proxy/users/alice//` -> `/proxy/users/alice` (307).
+    _assert_route_names(
+        app=app,
+        called_path="/proxy/users/alice//",
+        excluded_route_name="/users/{user_id}/",
+        included_route_name="/proxy/users/{user_id}/",
+    )
+
+    # Starlette strips all trailing slashes to `/proxy/items`, which does not match
+    # `/items/`, so it responds with 404 rather than redirecting.
+    request = Request(_scope(app, "/proxy/items//", root_path="/proxy"))
+    assert get_route_name(request, should_include_root_path=False) is None
+    assert get_route_name(request, should_include_root_path=True) is None
 
 
 def test_routing_root_path_with_no_redirect_slash():

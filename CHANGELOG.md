@@ -9,6 +9,18 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ### Fixed
 
+- Fixed trailing-slash redirects (`redirect_slashes`) leaking raw path parameter
+  values into the `handler` label and ignoring `should_include_root_path`
+  handling. Thanks to [@chambodn](https://github.com/chambodn) for reporting
+  this in
+  [#401](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/401)
+  and [@DYNOSuprovo](https://github.com/DYNOSuprovo) for implementing the fix in
+  [#402](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/402).
+- Updated README to use a FastAPI `lifespan` handler instead of the deprecated
+  `@app.on_event("startup")` decorator and fixed a minor typo. Thanks to
+  [@fjvbn2003](https://github.com/fjvbn2003) in
+  [#403](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/403)
+  for implementing it.
 - Fixed uncaught `ValueError` in the size metrics when a request or response has
   a `Content-Length` header that is not a valid integer. The size is now
   observed as `0`. Raised in
