@@ -7,6 +7,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
+### Added
+
+- Documented multiprocess mode (`PROMETHEUS_MULTIPROC_DIR`) setup and Gunicorn
+  `child_exit` usage in the README. Raised in
+  [#286](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/286)
+  and implemented by [@M-Colley](https://github.com/M-Colley) in
+  [#407](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/407).
+
 ### Fixed
 
 - Fixed trailing-slash redirects (`redirect_slashes`) leaking raw path parameter
