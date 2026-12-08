@@ -7,7 +7,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
-Nothing.
+### Fixed
+
+- Fixed trailing-slash redirects (`redirect_slashes`) leaking raw path parameter
+  values into the `handler` label and ignoring `should_include_root_path`
+  handling. Thanks to [@chambodn](https://github.com/chambodn) for reporting
+  this in
+  [#401](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/401)
+  and [@DYNOSuprovo](https://github.com/DYNOSuprovo) for implementing the fix in
+  [#402](https://github.com/trallnag/prometheus-fastapi-instrumentator/pull/402).
 
 ## [8.1.0](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.0.2...v8.1.0) / 2026-07-26
 
