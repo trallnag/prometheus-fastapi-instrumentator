@@ -3,6 +3,7 @@ import time
 import pytest
 from fastapi import BackgroundTasks, FastAPI, responses, status
 from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
 from starlette.requests import Request
 
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
@@ -243,6 +244,42 @@ def test_info_body_duration_without_streaming():
 
     client.get("/")
     assert instrumentation_executed
+
+
+def test_inprogress_respects_namespace_and_subsystem():
+    """Tests that inprogress gauge applies `metric_namespace` and `metric_subsystem`."""
+
+    before = set(REGISTRY._collector_to_names.keys())
+    app = FastAPI()
+
+    @app.get("/")
+    def root():
+        return "ok"
+
+    try:
+        instrumentator = Instrumentator(
+            should_instrument_requests_inprogress=True,
+            inprogress_labels=True,
+        )
+        instrumentator.instrument(
+            app,
+            metric_namespace="myapp",
+            metric_subsystem="webapi",
+        )
+        instrumentator.expose(app)
+
+        client = TestClient(app)
+        response = client.get("/metrics")
+        assert response.status_code == 200
+        assert (
+            'myapp_webapi_http_requests_inprogress{handler="/metrics",method="GET"} 1.0'
+            in response.text
+        )
+        assert "# TYPE http_requests_inprogress gauge" not in response.text
+    finally:
+        for collector in list(REGISTRY._collector_to_names.keys()):
+            if collector not in before:
+                REGISTRY.unregister(collector)
 
 
 @pytest.mark.parametrize(

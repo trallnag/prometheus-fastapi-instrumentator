@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from prometheus_client import REGISTRY
+from helpers import utils
 from requests import Response as TestClientResponse
 from starlette.testclient import TestClient
 
@@ -11,23 +11,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 def create_app() -> FastAPI:
     app = FastAPI()
-
-    # Unregister all collectors.
-    collectors = list(REGISTRY._collector_to_names.keys())
-    print(f"before unregister collectors={collectors}")
-    for collector in collectors:
-        REGISTRY.unregister(collector)
-    print(f"after unregister collectors={list(REGISTRY._collector_to_names.keys())}")
-
-    # Import default collectors.
-    from prometheus_client import gc_collector, platform_collector, process_collector
-
-    # Re-register default collectors.
-    process_collector.ProcessCollector()
-    platform_collector.PlatformCollector()
-    gc_collector.GCCollector()
-
-    print(f"after re-register collectors={list(REGISTRY._collector_to_names.keys())}")
+    utils.reset_collectors()
 
     @app.get("/")
     def read_root():

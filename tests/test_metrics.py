@@ -2,6 +2,7 @@ from typing import Any, Dict, Optional
 
 import pytest
 from fastapi import FastAPI, HTTPException, responses
+from helpers import utils
 from prometheus_client import REGISTRY, Histogram
 from requests import Response as TestClientResponse
 from starlette.testclient import TestClient
@@ -17,23 +18,7 @@ CUSTOM_METRICS = ["http_request_duration_seconds"]
 
 def create_app() -> FastAPI:
     app = FastAPI()
-
-    # Unregister all collectors.
-    collectors = list(REGISTRY._collector_to_names.keys())
-    print(f"before unregister collectors={collectors}")
-    for collector in collectors:
-        REGISTRY.unregister(collector)
-    print(f"after unregister collectors={list(REGISTRY._collector_to_names.keys())}")
-
-    # Import default collectors.
-    from prometheus_client import gc_collector, platform_collector, process_collector
-
-    # Re-register default collectors.
-    process_collector.ProcessCollector()
-    platform_collector.PlatformCollector()
-    gc_collector.GCCollector()
-
-    print(f"after re-register collectors={list(REGISTRY._collector_to_names.keys())}")
+    utils.reset_collectors()
 
     @app.get("/")
     def read_root():
@@ -222,6 +207,66 @@ def test_request_size_no_cl():
 
     assert b"http_request_size_bytes" in response.content
     assert b"http_request_size_bytes_count{" in response.content
+
+
+# ------------------------------------------------------------------------------
+# Malformed Content-Length
+
+
+SIZE_INSTRUMENTATIONS = [
+    metrics.request_size,
+    metrics.response_size,
+    metrics.combined_size,
+    metrics.default,
+]
+
+
+def test_parse_content_length():
+    assert metrics._parse_content_length("123") == 123
+    assert metrics._parse_content_length(0) == 0
+    assert metrics._parse_content_length("-5") == 0
+    assert metrics._parse_content_length(-5) == 0
+    assert metrics._parse_content_length("abc") == 0
+    assert metrics._parse_content_length("") == 0
+
+
+@pytest.mark.parametrize("instrumentation", SIZE_INSTRUMENTATIONS)
+def test_malformed_request_content_length(instrumentation):
+    app = create_app()
+    Instrumentator().add(instrumentation()).instrument(app)
+    client = TestClient(app)
+
+    response = client.get("/", headers={"Content-Length": "abc"})
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("instrumentation", SIZE_INSTRUMENTATIONS)
+def test_malformed_response_content_length(instrumentation):
+    app = create_app()
+
+    @app.get("/malformed_content_length")
+    def read_malformed_content_length():
+        return responses.Response(headers={"Content-Length": "abc"})
+
+    Instrumentator().add(instrumentation()).instrument(app)
+    client = TestClient(app)
+
+    response = client.get("/malformed_content_length")
+
+    assert response.status_code == 200
+
+
+def test_malformed_request_content_length_observes_zero():
+    app = create_app()
+    Instrumentator().add(metrics.request_size()).instrument(app)
+    client = TestClient(app)
+
+    client.get("/", headers={"Content-Length": "abc"})
+
+    labels = {"handler": "/", "method": "GET", "status": "2xx"}
+    assert REGISTRY.get_sample_value("http_request_size_bytes_count", labels) == 1
+    assert REGISTRY.get_sample_value("http_request_size_bytes_sum", labels) == 0
 
 
 # ------------------------------------------------------------------------------
@@ -751,6 +796,54 @@ def test_request_mount_redirection_bug():
         REGISTRY.get_sample_value(
             "http_requests_total",
             {"handler": "/mounted_app", "method": "GET"},
+        )
+        == 1
+    )
+
+
+def test_trailing_slash_redirect_preserves_template_with_path_params():
+    app = create_app()
+
+    Instrumentator(should_ignore_untemplated=True).add(
+        metrics.requests(should_include_status=False)
+    ).instrument(app).expose(app)
+    client = TestClient(app)
+
+    # Trailing slash on non-slash route: triggers 307 redirect
+    assert client.get("/items/1/", follow_redirects=False).status_code == 307
+    assert client.get("/items/2/", follow_redirects=False).status_code == 307
+
+    # Missing slash on slash-ending route: triggers 307 redirect
+    assert client.get("/slash_ending_endpoint", follow_redirects=False).status_code == 307
+
+    _ = get_response(client, "/metrics")
+
+    # The redirect requests must be labeled with the template, not raw paths
+    assert (
+        REGISTRY.get_sample_value(
+            "http_requests_total",
+            {"handler": "/items/{item_id}/", "method": "GET"},
+        )
+        == 2
+    )
+    assert (
+        REGISTRY.get_sample_value(
+            "http_requests_total",
+            {"handler": "/items/1/", "method": "GET"},
+        )
+        is None
+    )
+    assert (
+        REGISTRY.get_sample_value(
+            "http_requests_total",
+            {"handler": "/items/2/", "method": "GET"},
+        )
+        is None
+    )
+    assert (
+        REGISTRY.get_sample_value(
+            "http_requests_total",
+            {"handler": "/slash_ending_endpoint", "method": "GET"},
         )
         == 1
     )

@@ -123,6 +123,8 @@ class PrometheusInstrumentatorMiddleware:
                 documentation="Number of HTTP requests in progress.",
                 labelnames=labels,
                 multiprocess_mode="livesum",
+                namespace=metric_namespace,
+                subsystem=metric_subsystem,
             )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
