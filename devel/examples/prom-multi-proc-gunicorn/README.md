@@ -58,4 +58,4 @@ Check the returned metrics:
 Links:
 
 - <https://github.com/prometheus/client_python#multiprocess-mode-eg-gunicorn>
-- <https://docs.gunicorn.org/en/stable/settings.html>
+- <https://gunicorn.org/reference/settings/>
