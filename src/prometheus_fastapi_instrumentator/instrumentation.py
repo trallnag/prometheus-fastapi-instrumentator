@@ -25,12 +25,18 @@ from prometheus_client import (
 )
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import PlainTextResponse, Response
 
 from prometheus_fastapi_instrumentator import metrics
 from prometheus_fastapi_instrumentator.middleware import (
     PrometheusInstrumentatorMiddleware,
 )
+
+
+class _PrometheusResponse(PlainTextResponse):
+    """Response class that documents the Prometheus exposition media type."""
+
+    media_type = CONTENT_TYPE_LATEST
 
 
 class PrometheusFastApiInstrumentator:
@@ -274,7 +280,9 @@ class PrometheusFastApiInstrumentator:
             tags (List[str], optional): If you manage your routes with tags.
                 Defaults to None. Only passed to FastAPI app.
 
-            kwargs: Will be passed to app. Only passed to FastAPI app.
+            kwargs: Will be passed to app. Only passed to FastAPI app. If
+                `response_class` is not given, the endpoint is documented in
+                the OpenAPI schema with the Prometheus text format media type.
 
         Returns:
             self: Instrumentator. Builder Pattern.
@@ -309,6 +317,7 @@ class PrometheusFastApiInstrumentator:
 
             if isinstance(app, FastAPI):
                 fastapi_app: FastAPI = app
+                kwargs.setdefault("response_class", _PrometheusResponse)
                 fastapi_app.get(
                     endpoint, include_in_schema=include_in_schema, tags=tags, **kwargs
                 )(metrics)
