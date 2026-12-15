@@ -7,7 +7,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
-Nothing.
+### Fixed
+
+- Fixed the `/metrics` endpoint being documented in the OpenAPI schema as
+  returning `application/json`. It is now documented with the Prometheus text
+  format media type, unless `response_class` is passed to `expose()`. Raised by
+  [@avihaibd](https://github.com/avihaibd) in
+  [#163](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/163).
 
 ## [8.1.1](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.1.0...v8.1.1) / 2026-12-09
 
