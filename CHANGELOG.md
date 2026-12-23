@@ -7,7 +7,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
-Nothing.
+### Fixed
+
+- Fixed `add()` never awaiting an instrumentation object with an
+  `async def __call__` method. Raised in
+  [#412](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/412).
 
 ## [8.1.1](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.1.0...v8.1.1) / 2026-12-09
 

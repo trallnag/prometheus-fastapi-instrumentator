@@ -570,6 +570,25 @@ def test_custom_async_instrumentation():
     assert result_sync > 0
 
 
+def test_add_object_with_async_call():
+    app = create_app()
+    calls = []
+
+    class AsyncCallable:
+        async def __call__(self, info):
+            calls.append("async")
+
+    class SyncCallable:
+        def __call__(self, info):
+            calls.append("sync")
+
+    Instrumentator().add(AsyncCallable(), SyncCallable()).instrument(app)
+    TestClient(app).get("/")
+
+    # Synchronous instrumentations run before the asynchronous ones.
+    assert calls == ["sync", "async"]
+
+
 def test_add_sync_instrumentation_does_not_warn_deprecated_coroutine_check():
     def sync_function(_):
         return None

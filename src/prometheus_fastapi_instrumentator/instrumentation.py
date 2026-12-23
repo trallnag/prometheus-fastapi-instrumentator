@@ -340,7 +340,9 @@ class PrometheusFastApiInstrumentator:
 
         for func in instrumentation_function:
             if func:
-                if inspect.iscoroutinefunction(func):
+                if inspect.iscoroutinefunction(func) or inspect.iscoroutinefunction(
+                    type(func).__call__
+                ):
                     self.async_instrumentations.append(
                         cast(
                             Callable[[metrics.Info], Awaitable[None]],
