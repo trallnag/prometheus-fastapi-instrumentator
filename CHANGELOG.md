@@ -7,7 +7,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
-Nothing.
+### Fixed
+
+- Fixed requests that raise before the response starts being observed with a
+  duration of `0` when `should_exclude_streaming_duration` is enabled. Raised in
+  [#415](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/415).
 
 ## [8.1.1](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.1.0...v8.1.1) / 2026-12-09
 

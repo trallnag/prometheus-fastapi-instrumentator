@@ -227,16 +227,16 @@ class PrometheusInstrumentatorMiddleware:
         response_start_time: Optional[float],
         response_end_time: Optional[float],
     ) -> Tuple[float, float]:
-        duration_without_streaming = 0.0
-
-        if response_start_time:
-            duration_without_streaming = max(response_start_time - start_time, 0.0)
-
         # Should only happen if exception is raised before response is fully sent
         if response_end_time is None:
             response_end_time = default_timer()
 
         duration = max(response_end_time - start_time, 0.0)
+
+        # Nothing was streamed if the response never started.
+        duration_without_streaming = duration
+        if response_start_time is not None:
+            duration_without_streaming = max(response_start_time - start_time, 0.0)
 
         if self.should_round_latency_decimals:
             duration = round(duration, self.round_latency_decimals)
