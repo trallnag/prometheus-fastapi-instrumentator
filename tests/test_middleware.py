@@ -6,7 +6,7 @@ from fastapi import BackgroundTasks, FastAPI, responses, status
 from fastapi.testclient import TestClient
 from helpers import utils
 from httpx2 import ASGITransport, AsyncClient
-from prometheus_client import REGISTRY
+from prometheus_client import REGISTRY, CollectorRegistry
 from starlette.requests import Request
 
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
@@ -247,6 +247,43 @@ def test_info_body_duration_without_streaming():
 
     client.get("/")
     assert instrumentation_executed
+
+
+def test_duration_without_streaming_when_exception_is_raised():
+    """Nothing is streamed if the app raises before the response starts."""
+
+    app = FastAPI()
+    client = TestClient(app, raise_server_exceptions=False)
+    registry = CollectorRegistry()
+
+    @app.get("/error")
+    def error():
+        time.sleep(0.1)
+        raise RuntimeError("boom")
+
+    durations = []
+
+    def instrumentation(info: metrics.Info) -> None:
+        durations.append(
+            (info.modified_duration, info.modified_duration_without_streaming)
+        )
+
+    Instrumentator().instrument(app).add(
+        instrumentation,
+        metrics.default(should_exclude_streaming_duration=True, registry=registry),
+    )
+
+    client.get("/error")
+
+    [(duration, duration_without_streaming)] = durations
+    assert duration_without_streaming == duration
+    assert duration >= 0.09
+    assert (
+        registry.get_sample_value(
+            "http_request_duration_seconds_sum", {"handler": "/error", "method": "GET"}
+        )
+        == duration
+    )
 
 
 def test_inprogress_respects_namespace_and_subsystem():
