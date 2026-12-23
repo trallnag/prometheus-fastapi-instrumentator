@@ -156,7 +156,7 @@ class PrometheusInstrumentatorMiddleware:
             is_final_body_chunk = False
             if message["type"] == "http.response.start":
                 nonlocal status_code, headers, response_start_time
-                headers = message["headers"]
+                headers = message.get("headers", [])
                 status_code = message["status"]
                 response_start_time = default_timer()
 

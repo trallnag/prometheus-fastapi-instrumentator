@@ -7,7 +7,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
-Nothing.
+### Fixed
+
+- Fixed `KeyError` for ASGI apps that omit the optional `headers` key in the
+  `http.response.start` message. Raised in
+  [#411](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/411).
 
 ## [8.1.1](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.1.0...v8.1.1) / 2026-12-09
 
