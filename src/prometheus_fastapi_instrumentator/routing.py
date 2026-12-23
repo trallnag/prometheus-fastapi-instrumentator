@@ -1,4 +1,4 @@
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
 from starlette.requests import HTTPConnection
 from starlette.routing import BaseRoute, Match, Mount
@@ -45,7 +45,8 @@ def _get_route_name(scope: Scope, routes: List[BaseRoute]) -> Optional[str]:
     resolves the path relative to `scope["root_path"]`. Mounts are recursed
     into with the child scope so their prefix is prepended to the result. A
     full match wins immediately, a partial match (e.g. path matches but method
-    does not) is remembered as a fallback.
+    does not) is remembered as a fallback. A matching mount with sub-routes
+    ends the search, even if none of its sub-routes matches.
     """
 
     partial: Optional[str] = None
@@ -64,7 +65,9 @@ def _get_route_name(scope: Scope, routes: List[BaseRoute]) -> Optional[str]:
             else:
                 child = _get_route_name({**scope, **child_scope}, sub_routes)
                 if child is None:
-                    continue
+                    # A mount matches fully or not at all. Starlette dispatches
+                    # to it and never reaches a later route.
+                    return None
                 name = route.path + child
         else:
             path = getattr(route, "path", None)
@@ -78,6 +81,31 @@ def _get_route_name(scope: Scope, routes: List[BaseRoute]) -> Optional[str]:
             partial = name
 
     return partial
+
+
+def _first_full_match(
+    scope: Scope, routes: List[BaseRoute]
+) -> Tuple[Optional[BaseRoute], Scope]:
+    """Returns the first fully matching route and the scope it hands down."""
+
+    for route in routes:
+        match, child_scope = route.matches(scope)
+        if match == Match.FULL:
+            return route, {**scope, **child_scope}
+    return None, scope
+
+
+def _leaves_mount(scope: Scope, toggled: Scope, routes: List[BaseRoute]) -> bool:
+    """Checks if `toggled` goes elsewhere than the mount that handles `scope`."""
+
+    routes = _effective_routes(routes)
+    route, child_scope = _first_full_match(scope, routes)
+    if not isinstance(route, Mount):
+        return False
+    toggled_route, toggled_child_scope = _first_full_match(toggled, routes)
+    return toggled_route is not route or _leaves_mount(
+        child_scope, toggled_child_scope, route.routes
+    )
 
 
 def get_route_name(
@@ -119,7 +147,10 @@ def get_route_name(
             path = scope.get("path", "")
             toggled = path.rstrip("/") if path.endswith("/") else path + "/"
             if toggled and toggled != path:
-                name = _get_route_name({**scope, "path": toggled}, routes)
+                toggled_scope = {**scope, "path": toggled}
+                # A mount that handles a request never redirects out of itself.
+                if not _leaves_mount(scope, toggled_scope, routes):
+                    name = _get_route_name(toggled_scope, routes)
                 if name is not None:
                     name = name.rstrip("/") + ("/" if path.endswith("/") else "")
 
