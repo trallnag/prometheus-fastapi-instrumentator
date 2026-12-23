@@ -7,7 +7,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
-Nothing.
+### Fixed
+
+- Fixed 404 responses of a mounted app being labeled with the path of a later
+  route, such as a catch-all, that never handled the request. Raised in
+  [#416](https://github.com/trallnag/prometheus-fastapi-instrumentator/issues/416).
 
 ## [8.1.1](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.1.0...v8.1.1) / 2026-12-09
 

@@ -1,5 +1,6 @@
 import re
 
+import pytest
 from fastapi import APIRouter, FastAPI
 from helpers import utils
 from prometheus_client import CollectorRegistry, Counter, generate_latest
@@ -188,3 +189,77 @@ def test_mounted_app_with_nested_routers():
         if 'handler="none"' in line and "http_request" in line
     ]
     assert len(lines_with_none) == 0, f"Found routes with handler=none: {lines_with_none}"
+
+
+@pytest.mark.parametrize("in_included_router", [False, True])
+def test_mounted_app_not_found_with_later_catch_all(in_included_router):
+    """A 404 of a mounted app is not labeled with a route that never ran."""
+
+    subapp = FastAPI()
+
+    @subapp.get("/users")
+    def users():
+        return []
+
+    app = FastAPI()
+    if in_included_router:
+        router = APIRouter()
+        router.mount("/api", subapp)
+        app.include_router(router, prefix="/v1")
+        prefix = "/v1/api"
+    else:
+        app.mount("/api", subapp)
+        prefix = "/api"
+
+    @app.get("/{full_path:path}")
+    def catch_all(full_path: str):
+        return "index"
+
+    handlers = []
+    Instrumentator().instrument(app).add(
+        lambda info: handlers.append(info.modified_handler)
+    )
+    client = TestClient(app, follow_redirects=False)
+
+    assert client.get(f"{prefix}/users").status_code == 200
+    assert client.get(f"{prefix}/users/").status_code == 307
+    assert client.get(f"{prefix}/missing").status_code == 404
+    assert client.get(f"{prefix}/").status_code == 404
+    assert client.get("/other").status_code == 200
+
+    assert handlers == [
+        f"{prefix}/users",
+        f"{prefix}/users/",
+        "none",
+        "none",
+        "/{full_path:path}",
+    ]
+
+
+@pytest.mark.parametrize("with_catch_all", [False, True])
+def test_mounted_app_at_root_not_labeled_with_earlier_route(with_catch_all):
+    """The trailing slash lookup does not leave a mount at `/`."""
+
+    subapp = FastAPI()
+    app = FastAPI()
+
+    @app.get("/health")
+    def health():
+        return "ok"
+
+    app.mount("/", subapp)
+
+    if with_catch_all:
+
+        @app.get("/{full_path:path}")
+        def catch_all(full_path: str):
+            return "index"
+
+    handlers = []
+    Instrumentator().instrument(app).add(
+        lambda info: handlers.append(info.modified_handler)
+    )
+    client = TestClient(app, follow_redirects=False)
+
+    assert client.get("/health/").status_code == 404
+    assert handlers == ["none"]
