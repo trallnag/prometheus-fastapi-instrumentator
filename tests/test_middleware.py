@@ -6,7 +6,7 @@ from fastapi import BackgroundTasks, FastAPI, responses, status
 from fastapi.testclient import TestClient
 from helpers import utils
 from httpx2 import ASGITransport, AsyncClient
-from prometheus_client import REGISTRY
+from prometheus_client import REGISTRY, CollectorRegistry
 from starlette.requests import Request
 
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
@@ -480,3 +480,27 @@ async def test_inprogress_gauge_excludes_background_task():
             'http_requests_inprogress{handler="/with-background",method="GET"} 0.0'
             in after_bg_metrics
         )
+
+
+def test_response_start_without_headers():
+    """`headers` is optional in `http.response.start` according to ASGI."""
+
+    async def raw_app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    app = FastAPI()
+    app.mount("/raw", raw_app)
+    registry = CollectorRegistry()
+    Instrumentator(registry=registry).instrument(app)
+
+    response = TestClient(app).get("/raw/")
+
+    assert response.status_code == 200
+    assert response.content == b"ok"
+    assert (
+        registry.get_sample_value(
+            "http_requests_total", {"handler": "/raw", "method": "GET", "status": "2xx"}
+        )
+        == 1
+    )
