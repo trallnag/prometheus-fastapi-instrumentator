@@ -36,7 +36,8 @@ class Info:
         Args:
             request (Request): Python Requests request object.
             response (Response or None): Python Requests response object.
-            method (str): Unmodified method of the request.
+            method (str): Method of the request. Grouped to `other` if it is not a
+                standard HTTP method. See `request.method` for the original.
             modified_handler (str): Handler representation after processing by
                 instrumentator. For example grouped to `none` if not templated.
             modified_status (str): Status code representation after processing
