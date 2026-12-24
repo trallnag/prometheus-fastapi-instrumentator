@@ -480,3 +480,37 @@ async def test_inprogress_gauge_excludes_background_task():
             'http_requests_inprogress{handler="/with-background",method="GET"} 0.0'
             in after_bg_metrics
         )
+
+
+def test_unknown_methods_share_one_label_value():
+    """Tests that a client can't create new series by making up HTTP methods."""
+
+    utils.reset_collectors()
+    app = FastAPI()
+
+    @app.get("/")
+    def root():
+        return "ok"
+
+    methods = []
+    Instrumentator(
+        should_instrument_requests_inprogress=True, inprogress_labels=True
+    ).add(
+        metrics.default(),
+        lambda info: methods.append((info.method, info.request.method)),
+    ).instrument(
+        app
+    )
+
+    client = TestClient(app)
+    for method in ("GET", "PATCH", "FAKE1", "FAKE2"):
+        client.request(method, "/")
+
+    label_values = {
+        sample.labels["method"]
+        for metric in REGISTRY.collect()
+        for sample in metric.samples
+        if "method" in sample.labels
+    }
+    assert label_values == {"GET", "PATCH", "other"}
+    assert ("other", "FAKE1") in methods

@@ -14,6 +14,16 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from prometheus_fastapi_instrumentator import metrics, routing
 
+# Methods from RFC 9110 and RFC 5789. Clients can send any other token as method.
+KNOWN_METHODS = frozenset(
+    ("CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "TRACE")
+)
+
+
+def _get_method(request: Request) -> str:
+    """Returns the method, or `other` if unknown, to keep label values bounded."""
+    return request.method if request.method in KNOWN_METHODS else "other"
+
 
 class PrometheusInstrumentatorMiddleware:
     """ASGI middleware that records Prometheus metrics for HTTP requests."""
@@ -206,7 +216,7 @@ class PrometheusInstrumentatorMiddleware:
         if self.inprogress is None:
             return None
         if self.inprogress_labels:
-            return self.inprogress.labels(request.method, handler)
+            return self.inprogress.labels(_get_method(request), handler)
         return self.inprogress
 
     def _inprogress_inc(self, request: Request, handler: str) -> None:
@@ -282,7 +292,7 @@ class PrometheusInstrumentatorMiddleware:
         info = metrics.Info(
             request=request,
             response=response,
-            method=request.method,
+            method=_get_method(request),
             modified_handler=handler,
             modified_status=status,
             modified_duration=duration,

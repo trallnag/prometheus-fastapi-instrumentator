@@ -56,6 +56,7 @@ In addition, following behavior is active:
 
 - Status codes are grouped into `2xx`, `3xx` and so on.
 - Requests without a matching template are grouped into the handler `none`.
+- Requests with a non-standard HTTP method are grouped into the method `other`.
 
 If one of these presets does not suit your needs you can do one of multiple
 things:

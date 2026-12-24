@@ -7,7 +7,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
 ## Unreleased
 
-Nothing.
+### Fixed
+
+- Fixed clients being able to create an unlimited number of time series by
+  sending made-up HTTP methods. Methods other than the standard ones are now
+  grouped into the `method` label value `other`. This includes custom methods
+  that an app has routes for. Custom instrumentation functions can still read
+  the original from `info.request.method`.
 
 ## [8.1.1](https://github.com/trallnag/prometheus-fastapi-instrumentator/compare/v8.1.0...v8.1.1) / 2026-12-09
 
