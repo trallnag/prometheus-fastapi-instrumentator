@@ -89,7 +89,11 @@ class PrometheusInstrumentatorMiddleware:
         self.body_handlers = [re.compile(path) for path in body_handlers]
 
         if instrumentations:
-            self.instrumentations = instrumentations
+            self.instrumentations: Sequence[Callable[[metrics.Info], None]] = (
+                metrics._resolve_instrumentations(
+                    instrumentations, metric_namespace, metric_subsystem
+                )
+            )
         else:
             default_instrumentation = metrics.default(
                 metric_namespace=metric_namespace,
@@ -101,10 +105,13 @@ class PrometheusInstrumentatorMiddleware:
                 registry=self.registry,
                 custom_labels=custom_labels,
             )
-            if default_instrumentation:
-                self.instrumentations = [default_instrumentation]
-            else:
-                self.instrumentations = []
+            self.instrumentations = (
+                metrics._resolve_instrumentations(
+                    [default_instrumentation], metric_namespace, metric_subsystem
+                )
+                if default_instrumentation
+                else []
+            )
 
         self.async_instrumentations = async_instrumentations
 

@@ -847,3 +847,144 @@ def test_trailing_slash_redirect_preserves_template_with_path_params():
         )
         == 1
     )
+
+
+# ------------------------------------------------------------------------------
+# Namespace and subsystem inheritance
+
+
+@pytest.mark.parametrize(
+    ("metric_factory", "expected_metric_type"),
+    [
+        (metrics.requests, "http_requests_total"),
+        (metrics.latency, "http_request_duration_seconds"),
+        (metrics.request_size, "http_request_size_bytes"),
+        (metrics.response_size, "http_response_size_bytes"),
+        (metrics.combined_size, "http_combined_size_bytes"),
+        (metrics.default, "http_request_duration_highr_seconds"),
+    ],
+)
+def test_added_metrics_inherit_namespace_and_subsystem(
+    metric_factory, expected_metric_type
+):
+    app = create_app()
+    Instrumentator(excluded_handlers=["/metrics"]).add(metric_factory()).instrument(
+        app,
+        metric_namespace="appns",
+        metric_subsystem="appsub",
+    ).expose(app)
+    client = TestClient(app)
+
+    client.get("/")
+
+    response = get_response(client, "/metrics")
+
+    assert f"# TYPE appns_appsub_{expected_metric_type} ".encode() in response.content
+    assert f"# TYPE {expected_metric_type} ".encode() not in response.content
+
+
+def test_added_metrics_explicit_namespace_and_subsystem_override():
+    app = create_app()
+    Instrumentator(excluded_handlers=["/metrics"]).add(
+        metrics.requests(metric_namespace="customns"),
+        metrics.latency(metric_subsystem="customsub"),
+        metrics.response_size(
+            metric_namespace="fullns",
+            metric_subsystem="fullsub",
+        ),
+        metrics.request_size(),
+    ).instrument(
+        app,
+        metric_namespace="appns",
+        metric_subsystem="appsub",
+    ).expose(
+        app
+    )
+    client = TestClient(app)
+
+    client.get("/")
+
+    response = get_response(client, "/metrics")
+
+    assert b"# TYPE customns_appsub_http_requests_total " in response.content
+    assert b"# TYPE appns_customsub_http_request_duration_seconds " in response.content
+    assert b"# TYPE fullns_fullsub_http_response_size_bytes " in response.content
+    assert b"# TYPE appns_appsub_http_request_size_bytes " in response.content
+
+
+def test_added_after_instrument_inherits_namespace_and_subsystem():
+    app = create_app()
+    Instrumentator(excluded_handlers=["/metrics"]).instrument(
+        app,
+        metric_namespace="appns",
+        metric_subsystem="appsub",
+    ).add(
+        metrics.requests(),
+        metrics.latency(),
+    ).expose(
+        app
+    )
+    client = TestClient(app)
+
+    client.get("/")
+
+    response = get_response(client, "/metrics")
+
+    assert b"# TYPE appns_appsub_http_requests_total " in response.content
+    assert b"# TYPE appns_appsub_http_request_duration_seconds " in response.content
+    assert b"# TYPE http_requests_total " not in response.content
+
+
+def test_added_metric_callable_directly_without_instrumentator():
+    utils.reset_collectors()
+    fn = metrics.requests(
+        should_include_handler=False,
+        should_include_method=False,
+        should_include_status=False,
+    )
+    info = metrics.Info(
+        request=None,
+        response=None,
+        method="GET",
+        modified_handler="/",
+        modified_status="2xx",
+        modified_duration=0.1,
+    )
+    fn(info)
+
+    assert REGISTRY.get_sample_value("http_requests_total", {}) == 1
+
+
+def test_multiple_apps_added_metrics_distinct_namespaces():
+    utils.reset_collectors()
+    app1 = FastAPI()
+    app2 = FastAPI()
+
+    @app1.get("/ping")
+    def ping1():
+        return "ok1"
+
+    @app2.get("/ping")
+    def ping2():
+        return "ok2"
+
+    Instrumentator().add(metrics.requests()).instrument(
+        app1, metric_namespace="svc1"
+    ).expose(app1)
+    Instrumentator().add(metrics.requests()).instrument(
+        app2, metric_namespace="svc2"
+    ).expose(app2)
+
+    client1 = TestClient(app1)
+    client2 = TestClient(app2)
+
+    client1.get("/ping")
+    client2.get("/ping")
+
+    m1 = client1.get("/metrics").text
+    m2 = client2.get("/metrics").text
+
+    assert 'svc1_http_requests_total{handler="/ping",method="GET",status="2xx"} 1.0' in m1
+    assert 'svc2_http_requests_total{handler="/ping",method="GET",status="2xx"} 1.0' in m2
+    assert "# TYPE http_requests_total " not in m1
+    assert "# TYPE http_requests_total " not in m2

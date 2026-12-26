@@ -10,7 +10,7 @@ create your own instrumentation function instead of combining several functions
 from this module.
 """
 
-from typing import Callable, List, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from prometheus_client import REGISTRY, CollectorRegistry, Counter, Histogram, Summary
 from starlette.requests import Request
@@ -125,6 +125,63 @@ def _is_duplicated_time_series(error: ValueError) -> bool:
     )
 
 
+class _MetricInstrumentation:
+    """Callable wrapper that defers metric creation for namespace/subsystem inheritance."""
+
+    def __init__(
+        self,
+        factory: Callable[[str, str], Callable[[Info], None]],
+        metric_namespace: str = "",
+        metric_subsystem: str = "",
+    ) -> None:
+        self._factory = factory
+        self._metric_namespace = metric_namespace
+        self._metric_subsystem = metric_subsystem
+        self._resolved: Dict[Tuple[str, str], Optional[Callable[[Info], None]]] = {}
+
+    def resolve(
+        self,
+        metric_namespace: str = "",
+        metric_subsystem: str = "",
+    ) -> Optional[Callable[[Info], None]]:
+        """Build or return cached instrumentation with inherited namespace and subsystem."""
+        effective_namespace = self._metric_namespace or metric_namespace
+        effective_subsystem = self._metric_subsystem or metric_subsystem
+        key = (effective_namespace, effective_subsystem)
+        if key not in self._resolved:
+            try:
+                self._resolved[key] = self._factory(
+                    effective_namespace, effective_subsystem
+                )
+            except ValueError as e:
+                if not _is_duplicated_time_series(e):
+                    raise e
+                self._resolved[key] = None
+        return self._resolved[key]
+
+    def __call__(self, info: Info) -> None:
+        instrumentation = self.resolve()
+        if instrumentation is not None:
+            instrumentation(info)
+
+
+def _resolve_instrumentations(
+    instrumentations: Sequence[Callable[[Info], None]],
+    metric_namespace: str = "",
+    metric_subsystem: str = "",
+) -> List[Callable[[Info], None]]:
+    """Resolve deferred metric instrumentations with inherited namespace and subsystem."""
+    resolved: List[Callable[[Info], None]] = []
+    for instrumentation in instrumentations:
+        if isinstance(instrumentation, _MetricInstrumentation):
+            built = instrumentation.resolve(metric_namespace, metric_subsystem)
+            if built is not None:
+                resolved.append(built)
+        else:
+            resolved.append(instrumentation)
+    return resolved
+
+
 # ------------------------------------------------------------------------------
 # Instrumentation / Metrics functions
 
@@ -186,22 +243,17 @@ def latency(
         label_names.append(key)
         info_attribute_names.append(key)
 
-    # Starlette will call app.build_middleware_stack() with every new middleware
-    # added, which will call all this again, which will make the registry
-    # complain about duplicated metrics.
-    #
-    # The Python Prometheus client currently doesn't seem to have a way to
-    # verify if adding a metric will cause errors or not, so the only way to
-    # handle it seems to be with this try block.
-    try:
+    def _build(
+        effective_namespace: str, effective_subsystem: str
+    ) -> Callable[[Info], None]:
         if label_names:
             METRIC = Histogram(
                 metric_name,
                 metric_doc,
                 labelnames=label_names,
                 buckets=buckets,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
         else:
@@ -209,8 +261,8 @@ def latency(
                 metric_name,
                 metric_doc,
                 buckets=buckets,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
 
@@ -232,11 +284,8 @@ def latency(
                 METRIC.observe(duration)
 
         return instrumentation
-    except ValueError as e:
-        if not _is_duplicated_time_series(e):
-            raise e
 
-    return None
+    return _MetricInstrumentation(_build, metric_namespace, metric_subsystem)
 
 
 def request_size(
@@ -281,29 +330,24 @@ def request_size(
         label_names.append(key)
         info_attribute_names.append(key)
 
-    # Starlette will call app.build_middleware_stack() with every new middleware
-    # added, which will call all this again, which will make the registry
-    # complain about duplicated metrics.
-    #
-    # The Python Prometheus client currently doesn't seem to have a way to
-    # verify if adding a metric will cause errors or not, so the only way to
-    # handle it seems to be with this try block.
-    try:
+    def _build(
+        effective_namespace: str, effective_subsystem: str
+    ) -> Callable[[Info], None]:
         if label_names:
             METRIC = Summary(
                 metric_name,
                 metric_doc,
                 labelnames=label_names,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
         else:
             METRIC = Summary(
                 metric_name,
                 metric_doc,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
 
@@ -322,11 +366,8 @@ def request_size(
                 METRIC.observe(content_length)
 
         return instrumentation
-    except ValueError as e:
-        if not _is_duplicated_time_series(e):
-            raise e
 
-    return None
+    return _MetricInstrumentation(_build, metric_namespace, metric_subsystem)
 
 
 def response_size(
@@ -377,29 +418,24 @@ def response_size(
         label_names.append(key)
         info_attribute_names.append(key)
 
-    # Starlette will call app.build_middleware_stack() with every new middleware
-    # added, which will call all this again, which will make the registry
-    # complain about duplicated metrics.
-    #
-    # The Python Prometheus client currently doesn't seem to have a way to
-    # verify if adding a metric will cause errors or not, so the only way to
-    # handle it seems to be with this try block.
-    try:
+    def _build(
+        effective_namespace: str, effective_subsystem: str
+    ) -> Callable[[Info], None]:
         if label_names:
             METRIC = Summary(
                 metric_name,
                 metric_doc,
                 labelnames=label_names,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
         else:
             METRIC = Summary(
                 metric_name,
                 metric_doc,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
 
@@ -422,11 +458,8 @@ def response_size(
                 METRIC.observe(content_length)
 
         return instrumentation
-    except ValueError as e:
-        if not _is_duplicated_time_series(e):
-            raise e
 
-    return None
+    return _MetricInstrumentation(_build, metric_namespace, metric_subsystem)
 
 
 def combined_size(
@@ -476,29 +509,25 @@ def combined_size(
     for key in custom_labels:
         label_names.append(key)
         info_attribute_names.append(key)
-    # Starlette will call app.build_middleware_stack() with every new middleware
-    # added, which will call all this again, which will make the registry
-    # complain about duplicated metrics.
-    #
-    # The Python Prometheus client currently doesn't seem to have a way to
-    # verify if adding a metric will cause errors or not, so the only way to
-    # handle it seems to be with this try block.
-    try:
+
+    def _build(
+        effective_namespace: str, effective_subsystem: str
+    ) -> Callable[[Info], None]:
         if label_names:
             METRIC = Summary(
                 metric_name,
                 metric_doc,
                 labelnames=label_names,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
         else:
             METRIC = Summary(
                 metric_name,
                 metric_doc,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
 
@@ -525,11 +554,8 @@ def combined_size(
                 METRIC.observe(content_length)
 
         return instrumentation
-    except ValueError as e:
-        if not _is_duplicated_time_series(e):
-            raise e
 
-    return None
+    return _MetricInstrumentation(_build, metric_namespace, metric_subsystem)
 
 
 def requests(
@@ -578,29 +604,24 @@ def requests(
         label_names.append(key)
         info_attribute_names.append(key)
 
-    # Starlette will call app.build_middleware_stack() with every new middleware
-    # added, which will call all this again, which will make the registry
-    # complain about duplicated metrics.
-    #
-    # The Python Prometheus client currently doesn't seem to have a way to
-    # verify if adding a metric will cause errors or not, so the only way to
-    # handle it seems to be with this try block.
-    try:
+    def _build(
+        effective_namespace: str, effective_subsystem: str
+    ) -> Callable[[Info], None]:
         if label_names:
             METRIC = Counter(
                 metric_name,
                 metric_doc,
                 labelnames=label_names,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
         else:
             METRIC = Counter(
                 metric_name,
                 metric_doc,
-                namespace=metric_namespace,
-                subsystem=metric_subsystem,
+                namespace=effective_namespace,
+                subsystem=effective_subsystem,
                 registry=registry,
             )
 
@@ -616,11 +637,8 @@ def requests(
                 METRIC.inc()
 
         return instrumentation
-    except ValueError as e:
-        if not _is_duplicated_time_series(e):
-            raise e
 
-    return None
+    return _MetricInstrumentation(_build, metric_namespace, metric_subsystem)
 
 
 def _map_label_name_value(label_name: tuple) -> list[str]:
@@ -721,15 +739,11 @@ def default(
     if latency_lowr_buckets[-1] != float("inf"):
         latency_lowr_buckets = [*latency_lowr_buckets, float("inf")]
 
-    # Starlette will call app.build_middleware_stack() with every new middleware
-    # added, which will call all this again, which will make the registry
-    # complain about duplicated metrics.
-    #
-    # The Python Prometheus client currently doesn't seem to have a way to
-    # verify if adding a metric will cause errors or not, so the only way to
-    # handle it seems to be with this try block.
     additional_label_names = tuple([key for key in custom_labels])
-    try:
+
+    def _build(
+        effective_namespace: str, effective_subsystem: str
+    ) -> Callable[[Info], None]:
         total_label_names = (
             "method",
             "status",
@@ -739,8 +753,8 @@ def default(
             name="http_requests_total",
             documentation="Total number of requests by method, status and handler.",
             labelnames=total_label_names + additional_label_names,
-            namespace=metric_namespace,
-            subsystem=metric_subsystem,
+            namespace=effective_namespace,
+            subsystem=effective_subsystem,
             registry=registry,
         )
 
@@ -753,8 +767,8 @@ def default(
                 "No percentile calculated. "
             ),
             labelnames=in_size_names + additional_label_names,
-            namespace=metric_namespace,
-            subsystem=metric_subsystem,
+            namespace=effective_namespace,
+            subsystem=effective_subsystem,
             registry=registry,
         )
 
@@ -767,8 +781,8 @@ def default(
                 "No percentile calculated. "
             ),
             labelnames=out_size_names + additional_label_names,
-            namespace=metric_namespace,
-            subsystem=metric_subsystem,
+            namespace=effective_namespace,
+            subsystem=effective_subsystem,
             registry=registry,
         )
 
@@ -779,8 +793,8 @@ def default(
                 "Made for more accurate percentile calculations. "
             ),
             buckets=latency_highr_buckets,
-            namespace=metric_namespace,
-            subsystem=metric_subsystem,
+            namespace=effective_namespace,
+            subsystem=effective_subsystem,
             registry=registry,
         )
 
@@ -796,8 +810,8 @@ def default(
             ),
             buckets=latency_lowr_buckets,
             labelnames=latency_lower_names + additional_label_names,
-            namespace=metric_namespace,
-            subsystem=metric_subsystem,
+            namespace=effective_namespace,
+            subsystem=effective_subsystem,
             registry=registry,
         )
 
@@ -846,8 +860,4 @@ def default(
 
         return instrumentation
 
-    except ValueError as e:
-        if not _is_duplicated_time_series(e):
-            raise e
-
-    return None
+    return _MetricInstrumentation(_build, metric_namespace, metric_subsystem)

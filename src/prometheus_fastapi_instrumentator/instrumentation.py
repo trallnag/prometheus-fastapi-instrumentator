@@ -218,6 +218,10 @@ class PrometheusFastApiInstrumentator:
         if self.should_respect_env_var and not self._should_instrumentate():
             return self
 
+        metrics._resolve_instrumentations(
+            self.instrumentations, metric_namespace, metric_subsystem
+        )
+
         app.add_middleware(
             PrometheusInstrumentatorMiddleware,
             should_group_status_codes=self.should_group_status_codes,
