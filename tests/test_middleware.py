@@ -118,6 +118,25 @@ def test_info_body_empty():
     assert instrumentation_executed
 
 
+def test_info_body_stream_binary_chunks():
+    app = FastAPI()
+    chunks = [b"\x00", b"", b"\xe2", b"\x82\xac", b"\xff"] * 100
+    captured = []
+
+    @app.get("/")
+    def root():
+        return responses.StreamingResponse(iter(chunks))
+
+    def instrumentation(info: metrics.Info) -> None:
+        assert isinstance(info.response.body, bytes)
+        captured.append(info.response.body)
+
+    Instrumentator(body_handlers=[r"^/$"]).instrument(app).add(instrumentation)
+    response = TestClient(app).get("/")
+    assert response.content == b"".join(chunks)
+    assert captured == [response.content]
+
+
 def test_info_body_stream_small():
     """
     Tests that `info.response.body` is correct if small response is streamed.

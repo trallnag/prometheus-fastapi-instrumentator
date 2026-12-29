@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 from http import HTTPStatus
+from io import BytesIO
 from timeit import default_timer
 from typing import Awaitable, Callable, Optional, Sequence, Tuple, Union
 
@@ -143,14 +144,14 @@ class PrometheusInstrumentatorMiddleware:
 
         status_code = 500
         headers = []
-        body = b""
         response_start_time = None
         response_end_time = None
 
-        # Message body collected for handlers matching body_handlers patterns.
-        should_collect_body = any(
+        # Buffer opted-in streams without copying the previous chunks on every send.
+        should_collect_body = not is_excluded and any(
             pattern.search(handler) for pattern in self.body_handlers
         )
+        body = BytesIO() if should_collect_body else None
 
         async def send_wrapper(message: Message) -> None:
             is_final_body_chunk = False
@@ -161,9 +162,8 @@ class PrometheusInstrumentatorMiddleware:
                 response_start_time = default_timer()
 
             elif message["type"] == "http.response.body":
-                if should_collect_body and message.get("body"):
-                    nonlocal body
-                    body += message["body"]
+                if body is not None and message.get("body"):
+                    body.write(message["body"])
 
                 is_final_body_chunk = not message.get("more_body", False)
 
@@ -187,7 +187,7 @@ class PrometheusInstrumentatorMiddleware:
                     handler,
                     status_code,
                     headers,
-                    body,
+                    body.getvalue() if body is not None else b"",
                     response_start_time,
                     response_end_time,
                     start_time,
