@@ -33,6 +33,27 @@ from prometheus_fastapi_instrumentator.middleware import (
 )
 
 
+def _accepts_gzip(request: Request) -> bool:
+    """Check for an explicit gzip coding with a positive quality value."""
+    for field in request.headers.getlist("Accept-Encoding"):
+        for item in field.split(","):
+            coding, separator, weight = item.partition(";")
+            if coding.strip().lower() != "gzip":
+                continue
+            if not separator:
+                return True
+
+            name, _, value = weight.partition("=")
+            if name.strip().lower() != "q":
+                return False
+            try:
+                return 0 < float(value) <= 1
+            except ValueError:
+                return False
+
+    return False
+
+
 class PrometheusFastApiInstrumentator:
     def __init__(
         self,
@@ -291,7 +312,7 @@ class PrometheusFastApiInstrumentator:
                 ephemeral_registry = CollectorRegistry()
                 multiprocess.MultiProcessCollector(ephemeral_registry)
 
-            if should_gzip and "gzip" in request.headers.get("Accept-Encoding", ""):
+            if should_gzip and _accepts_gzip(request):
                 resp = Response(
                     content=gzip.compress(generate_latest(ephemeral_registry))
                 )
@@ -300,6 +321,9 @@ class PrometheusFastApiInstrumentator:
             else:
                 resp = Response(content=generate_latest(ephemeral_registry))
                 resp.headers["Content-Type"] = CONTENT_TYPE_LATEST
+
+            if should_gzip:
+                resp.headers.add_vary_header("Accept-Encoding")
 
             return resp
 

@@ -4,6 +4,7 @@ import warnings
 from http import HTTPStatus
 from typing import Any, Dict, Optional
 
+import pytest
 from fastapi import FastAPI, HTTPException
 from helpers import utils
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Info, generate_latest
@@ -185,6 +186,31 @@ def test_gzip_accepted():
 
     assert response.headers["Content-Encoding"] == "gzip"
     assert int(response.headers["Content-Length"]) <= 2000
+
+
+@pytest.mark.parametrize(
+    "encodings, expected",
+    [
+        (["br, gzip;q=0"], None),
+        (["gzip; q=0.000, *;q=1"], None),
+        (["notgzip"], None),
+        (["gzip;q=invalid"], None),
+        (["GZip; q=0.5"], "gzip"),
+        (["br", "gzip"], "gzip"),
+    ],
+)
+def test_gzip_negotiation(encodings, expected):
+    app = create_app()
+    Instrumentator().instrument(app).expose(app, should_gzip=True)
+    client = TestClient(app)
+
+    response = client.get(
+        "/metrics", headers=[("Accept-Encoding", value) for value in encodings]
+    )
+
+    assert response.status_code == 200
+    assert response.headers.get("Content-Encoding") == expected
+    assert "Accept-Encoding" in response.headers["Vary"]
 
 
 def test_gzip_not_accepted():
